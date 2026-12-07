@@ -167,6 +167,52 @@ def transform_orders(df:pd.DataFrame)->pd.DataFrame:
     return df
 
 
+def transform_orders_items(df:pd.DataFrame)->pd.DataFrame:
+    
+    df.columns=df.columns.str.strip().str.lower()
+    initial_row_count=len(df)
+
+    null_counts=df.isna().sum().sum()
+    
+    assert null_counts ==0 , f'count nulls on orders_items: {null_counts}'
+    
+    duplicate_count=df.duplicated().sum()
+    
+    assert duplicate_count==0 , f"duplicated rows: {duplicate_count} row"
+    
+    duplicate_composite_keys=df.duplicated(subset=['order_id','order_item_id']).sum()
+    
+    assert duplicate_composite_keys == 0, 'Composite Key not unique'
+    
+    df['shipping_limit_date']=pd.to_datetime(df['shipping_limit_date'], errors='coerce')
+    
+    df=df.astype({
+        'order_id':'string',
+        'product_id':'string',
+        'seller_id':'string',
+    })
+    
+    price_rule=(df['price'] <= 0).sum()
+    assert price_rule==0, f'negative values on price:{price_rule}'
+    
+    
+    freight_rule=(df['freight_value'] < 0).sum()
+    assert freight_rule ==0, f'Negative freight values:{freight_rule}'
+    
+    order_item_invalid=(df['order_item_id'] <= 0).sum()
+    
+    if order_item_invalid > 0:
+        logging.warning(f'invalid values on order_item_id:{order_item_invalid}')
+    
+    invalid_shipping_dates=df['shipping_limit_date'].isna().sum()
+    
+    if  invalid_shipping_dates>0:
+        logging.warning(f"Invalid Shipping Date:{invalid_shipping_dates}")
+    
+    assert len(df)==initial_row_count , f"Row Count after transformation are not equivalent:{initial_row_count}"
+    
+    return df
+
 if __name__ == "__main__":
 
     # Customers
@@ -188,3 +234,13 @@ if __name__ == "__main__":
 
     saved_df = pd.read_parquet(SILVER_PATH / filename_orders)
     print("Orders:", cleaned_df.equals(saved_df))
+    
+    # Orders Items
+    filename_orders_items='olist_order_items_dataset.parquet'
+    
+    df=read_bronze(filename_orders_items)
+    cleaned_df=transform_orders_items(df)
+    save_silver(cleaned_df,filename_orders_items)
+    
+    saved_df=pd.read_parquet(SILVER_PATH/filename_orders_items)
+    print("Orders Items",cleaned_df.equals(saved_df))

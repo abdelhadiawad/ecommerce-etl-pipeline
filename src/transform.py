@@ -213,6 +213,77 @@ def transform_orders_items(df:pd.DataFrame)->pd.DataFrame:
     
     return df
 
+def transform_order_payments(df:pd.DataFrame)->pd.DataFrame:
+    
+    initial_row_count=len(df)
+    
+    #Empty DataFrame
+    assert not df.empty, "DataFrame is empty"
+    
+    #Missing Values
+    assert df.isna().sum().sum() == 0, "Missing values found"
+    
+    # Data Type Casting
+    df['order_id'] = df['order_id'].astype('string')
+    df['payment_sequential'] = df['payment_sequential'].astype('int64')
+    df['payment_type'] = df['payment_type'].astype('string')
+    df['payment_installments'] = df['payment_installments'].astype('int64')
+    df['payment_value'] = df['payment_value'].astype('float64')
+    
+    # Standardize Payment Type
+    df['payment_type'] = df['payment_type'].str.strip().str.lower() 
+    
+    #Duplicate Rows
+    assert df.duplicated().sum() == 0, "Duplicate rows found"
+    
+    #Duplicate Composite Key
+    assert df.duplicated(
+    subset=['order_id', 'payment_sequential']).sum() == 0, "Duplicate composite key found"
+    
+    #Invalid Payment Sequential
+    assert (df['payment_sequential'] > 0).all(), "Invalid payment sequential"
+    
+    #Invalid Payment Value
+    assert (df['payment_value'] >=0).all(), "invalid payment value"
+    
+    #Invalid Payment Installments
+    assert (df['payment_installments'] >= 0).all(), "invalid payment installments"
+    
+    # Zero Payment Values
+    zero_payments = (df['payment_value'] == 0).sum()
+
+    if zero_payments > 0:
+        logging.warning(f"Found {zero_payments} zero payment values")
+    
+    # Zero Payment Installments
+    zero_installments = (df['payment_installments'] == 0).sum()
+
+    if zero_installments > 0:
+        logging.warning(f"Found {zero_installments} zero payment installments")
+        
+    # Zero Payment type
+    undefined_payment_types = (df['payment_type'] == 'not_defined').sum()
+
+    if undefined_payment_types > 0:
+        logging.warning(f"Found {undefined_payment_types} not defined payment type")
+            
+    allowed_payment_types = {
+        'credit_card',
+        'debit_card',
+        'boleto',
+        'voucher',
+        'not_defined'
+    }
+    
+    
+    assert (df['payment_type'].isin(allowed_payment_types)).all(),"Unknown payment type found"
+    
+    assert len(df)==initial_row_count , f"Row Count after transformation are not equivalent:{initial_row_count}"
+
+    return df
+        
+
+
 if __name__ == "__main__":
 
     # Customers
@@ -244,3 +315,14 @@ if __name__ == "__main__":
     
     saved_df=pd.read_parquet(SILVER_PATH/filename_orders_items)
     print("Orders Items",cleaned_df.equals(saved_df))
+    
+    #Orders Payments
+    filename_orders_payments='olist_order_payments_dataset.parquet'
+    
+    df=read_bronze(filename_orders_payments)
+    cleaned_df=transform_order_payments(df)
+    save_silver(cleaned_df,filename_orders_payments)
+    
+    saved_df=pd.read_parquet(SILVER_PATH/filename_orders_payments)
+    print('Orders Payments',cleaned_df.equals(saved_df))
+    
